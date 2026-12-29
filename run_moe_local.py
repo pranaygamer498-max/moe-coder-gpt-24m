@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from dataclasses import dataclass
 import torch
@@ -80,11 +81,16 @@ class PurePythonBPETokenizer:
         self.cache[token] = word
         return word
 
+ 
     def encode(self, text):
-        b_str = "".join(self.byte_encoder[b] for b in text.encode("utf-8"))
-        bpe_tokens = self._bpe(b_str)
+        # Match Hugging Face ByteLevel pre-tokenizer word splitting (keeps leading spaces attached to words)
+        pat = re.compile(r"""'s|'t|'re|'ve|'m|'ll|'d| ?[a-zA-Z]+| ?[0-9]+| ?[^\s\w]+|\s+(?!\S)|\s+""")
         unk_id = self.vocab.get("<|unk|>", 1)
-        ids = [self.vocab.get(tok, unk_id) for tok in bpe_tokens]
+        ids = []
+        for chunk in re.findall(pat, text):
+            b_str = "".join(self.byte_encoder[b] for b in chunk.encode("utf-8"))
+            for tok in self._bpe(b_str):
+                ids.append(self.vocab.get(tok, unk_id))
         return type("Enc", (), {"ids": ids})()
 
     def decode(self, ids):
